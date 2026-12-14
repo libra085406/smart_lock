@@ -7,31 +7,31 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 
-/* 统一初始化阶段需要引入的底层模块 */
 #include "Dri/Dri_NVS.h"
 #include "Inf/Inf_BDR6120.h"
 #include "Inf/Inf_SC12B.h"
 #include "Inf/Inf_WS2812.h"
 #include "Inf/Inf_WTN6170.h"
 
-static const char *TAG = "APP_TASK"; // 日志标签
+static const char *TAG = "APP_TASK";
 
 #define KEY_TASK_PRIORITY 5
 #define KEY_TASK_STACK_SIZE 4096
-static TaskHandle_t app_task_key_read;
+#define INPUT_CMD_BUF_SIZE 16 // 与 NVS Key 最大长度（15 字节 + '\0'）对齐
+
+static TaskHandle_t app_task_key_read = NULL;
 static void App_Task_Key_Read(void *pvParameters);
 
-void App_Task_StartAll_Tasks()
+void App_Task_StartAll_Tasks(void)
 {
-    /* ------------------------ 0.初始化所有外设- Start ------------------------ */
-    Inf_BDR6120_Init(); // 初始化BDR6120
-    Inf_WTN6170_Init(); // 初始化WTN6170
-    Inf_SC12B_Init();   // 初始化SC12B
-    Inf_WS2812_Init();  // 初始化WS2812
-    Dri_NVS_Init();     // 初始化NVS
+    /* 1. 硬件外设与 NVS 存储初始化 */
+    Inf_BDR6120_Init();
+    Inf_WTN6170_Init();
+    Inf_SC12B_Init();
+    Inf_WS2812_Init();
+    Dri_NVS_Init();
 
-    /* ------------------------ 2.创建业务任务- Start ------------------------ */
-    // 2.1创建一个读取按键的任务
+    /* 2. 创建按键采集与指令调度任务 */
     xTaskCreate(App_Task_Key_Read,
                 "App_Task_Key_Read",
                 KEY_TASK_STACK_SIZE,
@@ -42,34 +42,35 @@ void App_Task_StartAll_Tasks()
 
 static void App_Task_Key_Read(void *pvParameters)
 {
-    // 定义一个存储密码的数组
-    uint8_t pwd[20] = {0};
+    char cmd_buf[INPUT_CMD_BUF_SIZE] = {0};
+
     while (1)
     {
-        // 循环等待用户输入的指令
-        Com_Status ComStatus = App_Input_ReadString((char *)pwd, 20);
-        // 根据返回值状态进行处理
-        switch (ComStatus)
+        Com_Status status = App_Input_ReadString(cmd_buf, sizeof(cmd_buf));
+        switch (status)
         {
-        case Com_OK: // 指令以 # 键结束
-            ESP_LOGI(TAG, "收到指令,交给 App_Lock_CmdHandler 路由处理!");
-            App_Lock_CmdHandler((char *)pwd); // 处理密码
+        case Com_OK: // 用户按下 '#' 确认输入
+            ESP_LOGI(TAG, "收到完整指令，交由 App_Lock_CmdHandler 路由处理");
+            App_Lock_CmdHandler(cmd_buf);
             break;
-        case Com_ERROR: // 指令以 M 键结束
-            ESP_LOGE(TAG, "指令获取错误!");
-            sayIllegalOperation(); // 播放非法操作
+
+        case Com_ERROR: // 用户按下 'M' 取消输入
+            ESP_LOGW(TAG, "输入已取消");
+            Inf_WS2812_LightAllKeyLeds(black); // 熄灭按下 'M' 时点亮的背光
+            sayIllegalOperation();
             break;
-        case Com_TIMEOUT: // 超时
-            ESP_LOGI(TAG, "指令获取超时!");
-            Inf_WS2812_LightAllKeyLeds(black); // 关闭所有按键灯
+
+        case Com_TIMEOUT: // 超过 5 秒无操作自动休眠熄灯
+            ESP_LOGD(TAG, "按键等待超时，熄灭背光");
+            Inf_WS2812_LightAllKeyLeds(black);
             break;
-        case Com_OTHER: // 其他错误
-            ESP_LOGE(TAG, "其他错误!");
-            break;
+
         default:
+            ESP_LOGE(TAG, "未知输入状态: %d", status);
             break;
         }
-        memset(pwd, 0, sizeof(pwd)); // 清空密码数组
-        vTaskDelay(30);
+
+        memset(cmd_buf, 0, sizeof(cmd_buf));
+        vTaskDelay(pdMS_TO_TICKS(30));
     }
 }

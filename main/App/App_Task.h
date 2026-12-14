@@ -8,6 +8,9 @@
 #include "Inf/Inf_WS2812.h"
 #include "Dri/Dri_NVS.h"
 
-void App_Task_StartAll_Tasks();
+/**
+ * @brief 初始化所有板级外设驱动与 NVS 存储，并创建 FreeRTOS 业务任务
+ */
+void App_Task_StartAll_Tasks(void);
 
 #endif
