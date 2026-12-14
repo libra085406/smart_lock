@@ -1,0 +1,19 @@
+idf_component_register(
+    SRCS 
+        "main.c"
+        "Com/Com_Debug.c"
+        "Inf/Inf_BDR6120.c"
+        "Inf/Inf_WTN6170.c"
+        "Inf/Inf_SC12B.c"
+        "Inf/Inf_WS2812.c"
+        "Dri/Dri_NVS.c"
+        "App/App_Task.c"
+        "App/App_Input.c"
+        "App/App_Lock.c"
+    INCLUDE_DIRS 
+        "."
+        "Com"
+        "Dri"
+        "Inf"
+        "App"
+)
