@@ -39,16 +39,16 @@ Com_Status App_Input_ReadString(char *out_buf, uint8_t max_len)
             no_key_cnt++; // - no_key_cnt++
             if (no_key_cnt >= KEY_TIMEOUT_COUNT)
             {
-                ESP_LOGI(TAG, "两次按键间隔超过 5 秒，自动超时!");
+                ESP_LOGE(TAG, "两次按键间隔超过 5 秒，自动超时!");
                 return Com_TIMEOUT; // - 达到 KEY_TIMEOUT_COUNT 则返回 Com_TIMEOUT
             }
         }
         else // 3.3 如果有按键按下：
         {
-            no_key_cnt = 0;                    // - 清零 no_key_cnt
-            Inf_WS2812_LightKeyLed(key, blue); // - 优先点亮对应按键灯 Inf_WS2812_LightKeyLed(key, blue)（先亮灯更跟手）
-            sayWaterDrop();                    // - 播放按键水滴音 sayWaterDrop()
-            switch (key)                       // - switch (key) 分支处理：
+            no_key_cnt = 0;                      // - 清零 no_key_cnt
+            Inf_WS2812_LightKeyLed(key, purple); // - 优先点亮对应按键灯 Inf_WS2812_LightKeyLed(key, purple)（先亮灯更跟手）
+            sayWaterDrop();                      // - 播放按键水滴音 sayWaterDrop()
+            switch (key)                         // - switch (key) 分支处理：
             {
             case KEY_SHARP: // * KEY_SHARP: 在 out_buf[idx] 补 '\0'，返回 Com_OK
                 out_buf[idx] = '\0';

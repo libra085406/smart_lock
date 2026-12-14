@@ -45,37 +45,37 @@ void App_Lock_CmdHandler(const char *cmd)
     char *cmd_ptr = (char *)cmd;
     if (cmd_ptr == NULL || strlen(cmd_ptr) == 0) // 判空保护（如果 cmd == NULL 或 strlen(cmd) == 0 直接返回）
     {
-        ESP_LOGI(TAG, "无效 cmd: NULL or empty!");
+        ESP_LOGW(TAG, "无效 cmd: NULL or empty!");
         return;
     }
     else if (strcmp(cmd_ptr, CMD_REG_ADMIN) == 0) // 00#: 注册管理员
     {
-        ESP_LOGI(TAG, "收到注册管理员指令!");
+        ESP_LOGW(TAG, "收到注册管理员指令!");
         Process_RegAdmin();
     }
     else if (strcmp(cmd_ptr, CMD_DEL_ADMIN) == 0) // 01#: 删除管理员
     {
-        ESP_LOGI(TAG, "收到删除管理员指令!");
+        ESP_LOGW(TAG, "收到删除管理员指令!");
         Process_DelAdmin();
     }
     else if (strcmp(cmd_ptr, CMD_REG_USER) == 0) // 10#: 注册普通用户
     {
-        ESP_LOGI(TAG, "收到注册普通用户指令!");
+        ESP_LOGW(TAG, "收到注册普通用户指令!");
         Process_RegUser();
     }
     else if (strcmp(cmd_ptr, CMD_DEL_USER) == 0) // 11#: 删除普通用户
     {
-        ESP_LOGI(TAG, "收到删除普通用户指令!");
+        ESP_LOGW(TAG, "收到删除普通用户指令!");
         Process_DelUser();
     }
     else if (strcmp(cmd_ptr, CMD_DEL_ALL) == 0) // 99#: 删除所有账号
     {
-        ESP_LOGI(TAG, "收到删除所有账号指令!");
+        ESP_LOGW(TAG, "收到删除所有账号指令!");
         Process_DelAll();
     }
     else // 以上都不是，走普通密码开锁校验
     {
-        ESP_LOGI(TAG, "收到密码开锁指令!");
+        ESP_LOGW(TAG, "收到密码开锁指令!");
         Process_Unlock(cmd);
     }
 }
@@ -101,6 +101,7 @@ static bool Auth_VerifyAdmin(void)
     }
 
     // TODO 2: 播报语音提示“请输入管理员密码”
+    ESP_LOGW(TAG, "危险操作,请输入管理员密码,进行提权!");
     sayWithoutInt();
     sayInputAdminPassword();
 
@@ -125,13 +126,15 @@ static bool Auth_VerifyAdmin(void)
     esp_err_t err = Dri_NVS_ReadString("admin", saved_admin_pwd, sizeof(saved_admin_pwd));
     if (err == ESP_OK && strcmp(admin_input, saved_admin_pwd) == 0)
     {
-        ESP_LOGI(TAG, "管理员身份验证通过!");
-        Inf_WS2812_LightAllKeyLeds(black); // 验证通过先熄灭按键背光，方便后续流程亮灯
+        ESP_LOGW(TAG, "管理员密码正确,身份验证通过!");
+        sayWithoutInt();
+        sayVerifySucc();
+        Feedback_ShowAndOff(green, 1000);
         return true;
     }
     else
     {
-        ESP_LOGW(TAG, "管理员密码错误!");
+        ESP_LOGW(TAG, "管理员密码错误,身份验证失败!");
         sayWithoutInt();
         sayPasswordVerifyFail();
         Feedback_ShowAndOff(red, 1000);
@@ -169,13 +172,13 @@ static Com_Status Input_PwdDoubleCheck(char *out_pwd, uint8_t max_len)
     // 防呆校验：防止用户直接按 # 注册空密码，或密码过短
     if (strlen(pwd1) < LOCK_PWD_MIN_LEN)
     {
-        ESP_LOGW(TAG, "密码长度不足 %d 位!", LOCK_PWD_MIN_LEN);
+        ESP_LOGE(TAG, "密码长度不足 %d 位!", LOCK_PWD_MIN_LEN);
         sayWithoutInt();
         saySetFail();
         Feedback_ShowAndOff(red, 1000);
         return Com_ERROR;
     }
-    ESP_LOGI(TAG, "第一次输入密码: %s", pwd1);
+    ESP_LOGW(TAG, "第一次输入密码: %s", pwd1);
 
     // 2. 第二次输入密码
     sayWithoutInt();
@@ -191,7 +194,7 @@ static Com_Status Input_PwdDoubleCheck(char *out_pwd, uint8_t max_len)
         Inf_WS2812_LightAllKeyLeds(black);
         return status;
     }
-    ESP_LOGI(TAG, "第二次输入密码: %s", pwd2);
+    ESP_LOGW(TAG, "第二次输入密码: %s", pwd2);
 
     // 3. 比对两次输入结果
     if (strcmp(pwd1, pwd2) == 0)
@@ -203,7 +206,7 @@ static Com_Status Input_PwdDoubleCheck(char *out_pwd, uint8_t max_len)
     }
     else
     {
-        ESP_LOGW(TAG, "两次密码不一致!");
+        ESP_LOGE(TAG, "两次密码不一致!");
         sayWithoutInt();
         saySetFail();
         Feedback_ShowAndOff(red, 1000);
@@ -233,17 +236,36 @@ static void Process_RegAdmin(void)
     //         - 若已存在：提示“管理员已存在，请先删除”，红灯返回（防止随意覆盖）
     if (Dri_NVS_KeyExists("admin") == ESP_OK)
     {
-        ESP_LOGW(TAG, "管理员已存在，请先删除!");
-        sayIllegalOperation(); 
+        ESP_LOGE(TAG, "管理员已存在，请先删除!");
+        sayIllegalOperation();
         Feedback_ShowAndOff(red, 1000);
         return;
     }
 
     // TODO 2: 调用 Input_PwdDoubleCheck(new_pwd, sizeof(new_pwd)) 获取并确认密码
     //         - 若返回值 != Com_OK，直接结束返回
+    char new_pwd[LOCK_PWD_BUF_SIZE] = {0};
+    if (Input_PwdDoubleCheck(new_pwd, sizeof(new_pwd)) != Com_OK)
+    {
+        return;
+    }
 
     // TODO 3: 调用 Dri_NVS_SetAdminPwd(new_pwd) 写入 Flash
     //         - 根据写入结果播报“注册成功/失败”并调用 Feedback_ShowAndOff(green/red, 1000)
+    if (Dri_NVS_WriteString("admin", new_pwd) == ESP_OK)
+    {
+        ESP_LOGI(TAG, "管理员注册成功!");
+        sayWithoutInt();
+        saySetSucc();
+        Feedback_ShowAndOff(green, 1000);
+    }
+    else
+    {
+        ESP_LOGE(TAG, "管理员注册失败!");
+        sayWithoutInt();
+        saySetFail();
+        Feedback_ShowAndOff(red, 1000);
+    }
 }
 
 /**
@@ -253,9 +275,28 @@ static void Process_DelAdmin(void)
 {
     // TODO 1: 调用 Auth_VerifyAdmin() 校验现有管理员身份（内部已含存在性检查）
     //         - 若返回 false，直接结束
+    if (Auth_VerifyAdmin() != true)
+    {
+        return;
+    }
 
     // TODO 2: 调用 Dri_NVS_DelAdmin() 删除 Flash 中的 "admin" Key
     //         - 根据结果播报“删除成功/失败”并给灯效反馈
+    ESP_LOGI(TAG, "开始删除管理员...");
+    if (Dri_NVS_DeleteKey("admin") == ESP_OK)
+    {
+        ESP_LOGI(TAG, "管理员删除成功!");
+        sayWithoutInt();
+        sayDelSucc();
+        Feedback_ShowAndOff(green, 1000);
+    }
+    else
+    {
+        ESP_LOGE(TAG, "管理员删除失败!");
+        sayWithoutInt();
+        sayDelFail();
+        Feedback_ShowAndOff(red, 1000);
+    }
 }
 
 /**

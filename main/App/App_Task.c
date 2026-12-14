@@ -43,11 +43,11 @@ void App_Task_StartAll_Tasks()
 static void App_Task_Key_Read(void *pvParameters)
 {
     // 定义一个存储密码的数组
-    uint8_t pwd[100] = {0};
+    uint8_t pwd[20] = {0};
     while (1)
     {
         // 循环等待用户输入的指令
-        Com_Status ComStatus = App_Input_ReadString((char *)pwd, 100);
+        Com_Status ComStatus = App_Input_ReadString((char *)pwd, 20);
         // 根据返回值状态进行处理
         switch (ComStatus)
         {
@@ -60,7 +60,7 @@ static void App_Task_Key_Read(void *pvParameters)
             sayIllegalOperation(); // 播放非法操作
             break;
         case Com_TIMEOUT: // 超时
-            ESP_LOGE(TAG, "指令获取超时!");
+            ESP_LOGI(TAG, "指令获取超时!");
             Inf_WS2812_LightAllKeyLeds(black); // 关闭所有按键灯
             break;
         case Com_OTHER: // 其他错误
