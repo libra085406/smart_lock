@@ -12,6 +12,10 @@ idf_component_register(
         "App/App_Lock.c"
         "Inf/Inf_FPM383.c"
         "App/App_FP.c"
+        "Dri/Dri_BLE.c"
+        "App/App_BLE.c"
+        "Dri/Dri_Wifi.c"
+        "App/App_OTA.c"
     INCLUDE_DIRS 
         "."
         "Com"

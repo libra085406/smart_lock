@@ -2,6 +2,7 @@
 #include "App/App_Input.h"
 #include "App/App_Lock.h"
 #include "App/App_FP.h"
+#include "App/App_BLE.h"
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -31,6 +32,11 @@ static void App_Task_Key_Read(void *pvParameters);
 static TaskHandle_t app_task_fingerprint = NULL;
 static void App_Task_Fingerprint(void *pvParameters);
 
+#define BLE_TASK_PRIORITY 5
+#define BLE_TASK_STACK_SIZE 4096
+static TaskHandle_t app_task_ble = NULL;
+static void App_Task_BLE(void *pvParameters);
+
 void App_Task_StartAll_Tasks(void)
 {
     /* 0. 全局只安装一次 GPIO 中断服务（供 SC12B、FPM383 等外设共享） */
@@ -41,20 +47,12 @@ void App_Task_StartAll_Tasks(void)
     Inf_WTN6170_Init();
     Inf_SC12B_Init();
     Inf_WS2812_Init();
-    Inf_FPM383_Init();
     Dri_NVS_Init();
+    Inf_FPM383_Init();
 
     // 测试代码
-    Inf_FPM383_ReadID();
-    uint8_t empty_id = 0;
-    Inf_FPM383_Empty();
-    Inf_FPM383_GetMinEmptyID(&empty_id);
     Inf_FPM383_PrintUsedIDs();
-    Inf_FPM383_Cancel();
-    Inf_FPM383_DisableIntr();
-    // Inf_FPM383_AutoEnroll(2);
-    // uint16_t out_id = 1;
-    // Inf_FPM383_AutoIdentify(&out_id);
+    App_BLE_Init(); // 初始化 BLE 消息队列与底层协议栈
 
     /* 2. 创建业务任务 */
     // 2.1 按键采集与指令调度任务
@@ -72,6 +70,14 @@ void App_Task_StartAll_Tasks(void)
                 NULL,
                 FP_TASK_PRIORITY,
                 &app_task_fingerprint);
+
+    // 2.3 蓝牙指令解析与执行任务（事件驱动阻塞）
+    xTaskCreate(App_Task_BLE,
+                "App_Task_BLE",
+                BLE_TASK_STACK_SIZE,
+                NULL,
+                BLE_TASK_PRIORITY,
+                &app_task_ble);
 }
 
 /* ==================== 业务任务实现 ==================== */
@@ -117,5 +123,13 @@ static void App_Task_Fingerprint(void *pvParameters)
     {
         App_FP_Process();
         vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
+static void App_Task_BLE(void *pvParameters)
+{
+    while (1)
+    {
+        App_BLE_Process();
     }
 }

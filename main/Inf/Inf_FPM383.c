@@ -9,7 +9,7 @@
 static const char *TAG = "INF_FPM383";
 
 #define FPM383_RX_BUF_SIZE 1024   // 接收缓冲区大小
-#define FPM383_SLEEP_MAX_RETRY 5  // 休眠最大重试次数
+#define FPM383_SLEEP_MAX_RETRY 30 // 休眠最大重试次数
 #define FPM383_CANCEL_MAX_RETRY 5 // 取消注册最大重试次数
 #define FPM383_ENROLL_NUM 2       // 注册按压次数（常见为 2~4 次）
 
@@ -38,8 +38,7 @@ static uint16_t Inf_FPM383_CheckSum(const uint8_t *data, size_t size)
  */
 static void Inf_FPM383_GPIO_Intr_Handler(void *arg)
 {
-    s_fpm383_pressed = true;
-    esp_rom_printf("FPM383 按键按下！\r\n");
+    s_fpm383_pressed = true; // 触摸唤醒引脚中断触发，置位标志位
 }
 
 /**
@@ -67,7 +66,11 @@ static Com_Status Inf_FPM383_RecvData(uint8_t size, uint16_t timeout)
 {
     memset(s_rx_buf, 0xFF, sizeof(s_rx_buf)); // 填 0xFF，既防误判 0x00，又能与协议错误码 0x01 区分
     int ret = uart_read_bytes(UART_NUM_1, s_rx_buf, size, pdMS_TO_TICKS(timeout));
-    return (ret == size) ? Com_OK : Com_ERROR;
+    if (ret == size && s_rx_buf[0] == 0xEF && s_rx_buf[1] == 0x01)
+    {
+        return Com_OK;
+    }
+    return Com_ERROR;
 }
 
 /* --------------------------- FPM383功能函数 ---------------------------- */
@@ -102,6 +105,7 @@ void Inf_FPM383_Init(void)
     // 上电先进入低功耗休眠
     Inf_FPM383_Sleep();
 }
+
 Com_Status Inf_FPM383_Sleep(void)
 {
     static const uint8_t cmd[12] = {
@@ -109,26 +113,37 @@ Com_Status Inf_FPM383_Sleep(void)
         0xFF, 0xFF, 0xFF, 0xFF, // 设备地址
         0x01,                   // 包标识
         0x00, 0x03,             // 包长度
-        0x33,                   // 指令码
+        0x33,                   // 指令码：休眠
         0x00, 0x37              // 校验和
     };
 
+    Com_Status status = Com_ERROR;
     for (uint8_t retry = 0; retry < FPM383_SLEEP_MAX_RETRY; retry++)
     {
         if (Inf_FPM383_SendData(cmd, sizeof(cmd)) == Com_OK &&
-            Inf_FPM383_RecvData(12, 1000) == Com_OK &&
+            Inf_FPM383_RecvData(12, 500) == Com_OK &&
             s_rx_buf[9] == 0x00)
         {
-            ESP_LOGW(TAG, "FPM383 休眠成功，重新开启上升沿中断");
-            s_fpm383_pressed = false;
-            gpio_set_intr_type(INF_FPM383_GPIO_INTR_PIN, GPIO_INTR_POSEDGE);
-            return Com_OK;
+            status = Com_OK;
+            break;
         }
+        // 手指仍按在传感器上时模组会返回 0x01 拒绝休眠，等待 100ms 后重试
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 
-    ESP_LOGE(TAG, "FPM383 休眠失败，确认码: 0x%02X", s_rx_buf[9]);
-    return Com_ERROR;
+    // 无论休眠是否成功，都清零标志位并重新开启上升沿中断，防止门锁失去指纹唤醒能力
+    s_fpm383_pressed = false;
+    gpio_set_intr_type(INF_FPM383_GPIO_INTR_PIN, GPIO_INTR_POSEDGE);
+
+    if (status == Com_OK)
+    {
+        ESP_LOGW(TAG, "FPM383 休眠成功，重新开启上升沿中断");
+    }
+    else
+    {
+        ESP_LOGE(TAG, "FPM383 休眠失败，确认码: 0x%02X", s_rx_buf[9]);
+    }
+    return status;
 }
 
 Com_Status Inf_FPM383_ReadID(void)
@@ -397,7 +412,7 @@ Com_Status Inf_FPM383_AutoIdentify(uint16_t *out_id)
         0x01,                   // 包标识
         0x00, 0x08,             // 包长度
         0x32,                   // 指令码：自动验证指纹
-        0x02,                   // 分数等级
+        0x03,                   // 分数等级
         0xFF, 0xFF,             // ID号 (0xFFFF 表示 1:N 全库搜索)
         0x00, 0x06,             // 参数：bit1=1 预处理，bit2=1 不返回中间步骤状态
         0x00, 0x00              // 校验和占位
@@ -413,7 +428,7 @@ Com_Status Inf_FPM383_AutoIdentify(uint16_t *out_id)
     }
 
     // 应答包总长度为 17 字节（包头2 + 地址4 + 标识1 + 长度2 + 确认码1 + 参数1 + ID2 + 得分2 + 校验和2）
-    if (Inf_FPM383_RecvData(17, 10000) == Com_OK)
+    if (Inf_FPM383_RecvData(17, 12000) == Com_OK)
     {
         uint8_t confirm_code = s_rx_buf[9];
         uint8_t param = s_rx_buf[10];
@@ -447,7 +462,7 @@ Com_Status Inf_FPM383_Delete(uint16_t id)
         0x01,                                     // 包标识
         0x00, 0x07,                               // 包长度
         0x0C,                                     // 指令码：删除模板
-        (uint8_t)(id >> 8), (uint8_t)(id & 0xFF), // 页码：第 0 页 (ID 0 ~ 255)
+        (uint8_t)(id >> 8), (uint8_t)(id & 0xFF), // 模板 ID 号
         0x00, 0x01,                               // 删除个数
         0x00, 0x00                                // 校验和占位
     };
@@ -457,19 +472,18 @@ Com_Status Inf_FPM383_Delete(uint16_t id)
 
     if (Inf_FPM383_SendData(cmd, sizeof(cmd)) != Com_OK)
     {
-        ESP_LOGE(TAG, "发送串口数据失败");
+        ESP_LOGE(TAG, "删除指纹发送串口数据失败");
         return Com_ERROR;
     }
+
     if (Inf_FPM383_RecvData(12, 1000) == Com_OK && s_rx_buf[9] == 0x00)
     {
         ESP_LOGI(TAG, "指纹删除成功! ID: %u", id);
         return Com_OK;
     }
-    else
-    {
-        ESP_LOGE(TAG, "指纹删除失败! ID: %u", id);
-        return Com_ERROR;
-    }
+
+    ESP_LOGE(TAG, "指纹删除失败! ID: %u, 确认码: 0x%02X", id, s_rx_buf[9]);
+    return Com_ERROR;
 }
 
 Com_Status Inf_FPM383_Empty(void)
@@ -488,17 +502,16 @@ Com_Status Inf_FPM383_Empty(void)
 
     if (Inf_FPM383_SendData(cmd, sizeof(cmd)) != Com_OK)
     {
-        ESP_LOGE(TAG, "发送串口数据失败");
+        ESP_LOGE(TAG, "清空指纹库发送串口数据失败");
         return Com_ERROR;
     }
+
     if (Inf_FPM383_RecvData(12, 1000) == Com_OK && s_rx_buf[9] == 0x00)
     {
         ESP_LOGI(TAG, "指纹库清空成功");
         return Com_OK;
     }
-    else
-    {
-        ESP_LOGE(TAG, "指纹库清空失败");
-        return Com_ERROR;
-    }
+
+    ESP_LOGE(TAG, "指纹库清空失败, 确认码: 0x%02X", s_rx_buf[9]);
+    return Com_ERROR;
 }
