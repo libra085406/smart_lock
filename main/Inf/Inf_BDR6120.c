@@ -1,5 +1,7 @@
 #include "Inf_BDR6120.h"
 
+#include "esp_task.h"
+
 void Inf_BDR6120_Init(void)
 {
     // 配置GRIO

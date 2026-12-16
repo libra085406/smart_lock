@@ -1,7 +1,10 @@
 #include "Inf_SC12B.h"
 
-// 定义案件是否被按下标志位，中断只进行赋值，处理逻辑交给主循环
-static bool key_pressed = false;
+#include "driver/i2c.h"
+#include "esp_intr_alloc.h"
+
+// 定义按键是否被按下标志位，中断只进行赋值，处理逻辑交给主循环
+static volatile bool key_pressed = false;
 
 void Inf_SC12B_IntrHandler(void *arg)
 {
@@ -40,10 +43,7 @@ void Inf_SC12B_Init(void)
         .pull_up_en = 0};
     gpio_config(&io_conf);
 
-    // 5.2安装中断服务
-    gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);
-
-    // 5.3配置中断触发方式
+    // 5.2配置中断触发方式
     gpio_isr_handler_add(I2C_SC12B_INTR_PIN, Inf_SC12B_IntrHandler, NULL);
 }
 

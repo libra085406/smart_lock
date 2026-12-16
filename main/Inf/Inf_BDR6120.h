@@ -2,7 +2,6 @@
 #define __INF_BDR6120_H
 
 #include "driver/gpio.h"
-#include "esp_task.h"
 
 #define BDR6120_INA_PIN GPIO_NUM_5
 #define BDR6120_INB_PIN GPIO_NUM_4

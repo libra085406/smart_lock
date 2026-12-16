@@ -1,10 +1,12 @@
 #include "App/App_Task.h"
 #include "App/App_Input.h"
 #include "App/App_Lock.h"
+#include "App/App_FP.h"
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
 
 #include "Dri/Dri_NVS.h"
@@ -12,33 +14,67 @@
 #include "Inf/Inf_SC12B.h"
 #include "Inf/Inf_WS2812.h"
 #include "Inf/Inf_WTN6170.h"
+#include "Inf/Inf_FPM383.h"
 
 static const char *TAG = "APP_TASK";
 
-#define KEY_TASK_PRIORITY 5
-#define KEY_TASK_STACK_SIZE 4096
 #define INPUT_CMD_BUF_SIZE 16 // 与 NVS Key 最大长度（15 字节 + '\0'）对齐
 
+/* ==================== 任务参数配置 ==================== */
+#define KEY_TASK_PRIORITY 5
+#define KEY_TASK_STACK_SIZE 4096
 static TaskHandle_t app_task_key_read = NULL;
 static void App_Task_Key_Read(void *pvParameters);
 
+#define FP_TASK_PRIORITY 5
+#define FP_TASK_STACK_SIZE 4096
+static TaskHandle_t app_task_fingerprint = NULL;
+static void App_Task_Fingerprint(void *pvParameters);
+
 void App_Task_StartAll_Tasks(void)
 {
+    /* 0. 全局只安装一次 GPIO 中断服务（供 SC12B、FPM383 等外设共享） */
+    ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3));
+
     /* 1. 硬件外设与 NVS 存储初始化 */
     Inf_BDR6120_Init();
     Inf_WTN6170_Init();
     Inf_SC12B_Init();
     Inf_WS2812_Init();
+    Inf_FPM383_Init();
     Dri_NVS_Init();
 
-    /* 2. 创建按键采集与指令调度任务 */
+    // 测试代码
+    Inf_FPM383_ReadID();
+    uint8_t empty_id = 0;
+    Inf_FPM383_Empty();
+    Inf_FPM383_GetMinEmptyID(&empty_id);
+    Inf_FPM383_PrintUsedIDs();
+    Inf_FPM383_Cancel();
+    Inf_FPM383_DisableIntr();
+    // Inf_FPM383_AutoEnroll(2);
+    // uint16_t out_id = 1;
+    // Inf_FPM383_AutoIdentify(&out_id);
+
+    /* 2. 创建业务任务 */
+    // 2.1 按键采集与指令调度任务
     xTaskCreate(App_Task_Key_Read,
                 "App_Task_Key_Read",
                 KEY_TASK_STACK_SIZE,
                 NULL,
                 KEY_TASK_PRIORITY,
                 &app_task_key_read);
+
+    // 2.2 指纹识别与管理任务（独占 UART1 / FPM383）
+    xTaskCreate(App_Task_Fingerprint,
+                "App_Task_Fingerprint",
+                FP_TASK_STACK_SIZE,
+                NULL,
+                FP_TASK_PRIORITY,
+                &app_task_fingerprint);
 }
+
+/* ==================== 业务任务实现 ==================== */
 
 static void App_Task_Key_Read(void *pvParameters)
 {
@@ -72,5 +108,14 @@ static void App_Task_Key_Read(void *pvParameters)
 
         memset(cmd_buf, 0, sizeof(cmd_buf));
         vTaskDelay(pdMS_TO_TICKS(30));
+    }
+}
+
+static void App_Task_Fingerprint(void *pvParameters)
+{
+    while (1)
+    {
+        App_FP_Process();
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }

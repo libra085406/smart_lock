@@ -1,9 +1,7 @@
 #ifndef __INF_SC12B_H
 #define __INF_SC12B_H
 
-#include "driver/i2c.h"
 #include "driver/gpio.h"
-#include "esp_intr_alloc.h"
 
 #define I2C_SC12B_ADDR 0x42
 #define I2C_MASTER_FREQ_HZ 400000

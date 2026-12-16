@@ -10,6 +10,8 @@ idf_component_register(
         "App/App_Task.c"
         "App/App_Input.c"
         "App/App_Lock.c"
+        "Inf/Inf_FPM383.c"
+        "App/App_FP.c"
     INCLUDE_DIRS 
         "."
         "Com"
