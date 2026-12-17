@@ -264,7 +264,7 @@ Com_Status Inf_FPM383_PrintUsedIDs(void)
         }
     }
 
-    ESP_LOGI(TAG, "索引表扫描完成，共占用 %u 个指纹槽位", used_count);
+    ESP_LOGW(TAG, "索引表扫描完成，共占用 %u 个指纹槽位", used_count);
     return Com_OK;
 }
 

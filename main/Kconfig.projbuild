@@ -1,0 +1,39 @@
+# ==============================================================================
+# 智能门锁 Wi-Fi 与 OTA 配置（idf.py menuconfig -> Smart Lock Wifi & OTA Configuration）
+# 说明：
+#   1. Kconfig 使用 '#' 作为注释符，保存后所有 config 项会自动生成 CONFIG_ 前缀宏
+#   2. 克隆仓库后请通过 idf.py menuconfig 填入实际的 2.4GHz Wi-Fi 与本地 OTA 服务器地址
+# ==============================================================================
+
+menu "Smart Lock Wifi & OTA Configuration"
+
+    # 目标 2.4GHz Wi-Fi 名称 -> 生成宏 CONFIG_ESP_WIFI_SSID
+    config ESP_WIFI_SSID
+        string "WiFi SSID"
+        default "your_wifi_ssid"
+        help
+            门锁连接的目标 2.4GHz Wi-Fi 名称（手机热点或路由器 SSID）。
+
+    # 目标 Wi-Fi 密码 -> 生成宏 CONFIG_ESP_WIFI_PASSWORD
+    config ESP_WIFI_PASSWORD
+        string "WiFi Password"
+        default "your_wifi_password"
+        help
+            目标 Wi-Fi 的连接密码（WPA/WPA2-PSK）。
+
+    # 单次联网最大重连次数 -> 生成宏 CONFIG_ESP_MAXIMUM_RETRY
+    config ESP_MAXIMUM_RETRY
+        int "Maximum retry"
+        range 1 20
+        default 5
+        help
+            连不上热点时的最大重试次数，超过后立即上报失败，防止任务长时间阻塞。
+
+    # 默认 OTA 固件下载地址 -> 生成宏 CONFIG_ESP_OTA_DEFAULT_URL
+    config ESP_OTA_DEFAULT_URL
+        string "Default OTA Firmware URL"
+        default "http://192.168.1.100:8080/smart_lock.bin"
+        help
+            蓝牙发送 "<管理员密码>+4" 且未附带临时 IP 时，默认拉取固件的 HTTP 地址。
+
+endmenu

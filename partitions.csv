@@ -1,10 +1,20 @@
-# Name,   Type, SubType, Offset,  Size, Flags
-# Note: if you have increased the bootloader size, make sure to update the offsets to avoid overlap
+# Name,   Type, SubType, Offset,  Size,  Flags
+# 说明：
+#   1. 仅支持以 '#' 开头的整行注释，切勿在分区数据行末尾写行内注释
+#   2. Offset 留空表示由 ESP-IDF 自动计算地址，并自动将 app 分区按 64KB (0x10000) 对齐
+#   3. 若后续增大了 bootloader 体积，需同步调整默认分区表偏移以防重叠
 
+# 非易失性存储（16KB，自动起始于 0x9000）：存放 Wi-Fi 凭证、BLE 绑定信息及门锁密码
 nvs,      data, nvs,     ,        0x4000,
+
+# OTA 状态引导区（固定 8KB，0xD000）：记录当前应从 ota_0 还是 ota_1 启动
 otadata,  data, ota,     ,        0x2000,
+
+# 射频校准数据区（4KB，0xF000）：存放 Wi-Fi / BLE 的 PHY 初始化校准参数
 phy_init, data, phy,     ,        0x1000,
-# Original App Section
+
+# 主应用分区 0（1800KB ≈ 1.76MB，自动对齐至 0x10000）：首次烧录的固件运行在此分区
 ota_0,    app,  ota_0,   ,        1800K,
-# New App Section
+
+# 备用应用分区 1（1800KB ≈ 1.76MB，自动对齐至 0x1E0000）：OTA 升级时新固件写入此分区，重启后切换
 ota_1,    app,  ota_1,   ,        1800K,

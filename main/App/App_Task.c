@@ -16,6 +16,7 @@
 #include "Inf/Inf_WS2812.h"
 #include "Inf/Inf_WTN6170.h"
 #include "Inf/Inf_FPM383.h"
+#include "Dri/Dri_Wifi.h"
 
 static const char *TAG = "APP_TASK";
 
@@ -49,10 +50,8 @@ void App_Task_StartAll_Tasks(void)
     Inf_WS2812_Init();
     Dri_NVS_Init();
     Inf_FPM383_Init();
-
-    // 测试代码
-    Inf_FPM383_PrintUsedIDs();
-    App_BLE_Init(); // 初始化 BLE 消息队列与底层协议栈
+    Inf_FPM383_PrintUsedIDs(); // 等FM383初始化后再打印下那个ID被使用了
+    App_BLE_Init();            // 最后初始化 BLE 消息队列与底层协议栈
 
     /* 2. 创建业务任务 */
     // 2.1 按键采集与指令调度任务

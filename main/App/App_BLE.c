@@ -1,4 +1,5 @@
 #include "App/App_BLE.h"
+#include "App/App_OTA.h"
 
 #include <string.h>
 #include <stdbool.h>
@@ -184,7 +185,7 @@ static void App_BLE_HandleCmd(const char *raw_cmd)
 
     case '4': // 预留：触发 OTA 远程升级（手机发送 "<管理员密码>+4"）
         ESP_LOGI(TAG, "收到蓝牙 OTA 升级指令 (TODO: 接入 App_OTA_Start)");
-        // TODO: App_OTA_Start();
+        App_OTA_Start(target_pwd);
         break;
 
     default:
